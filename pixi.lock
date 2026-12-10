@@ -6327,7 +6327,6 @@ environments:
       - conda: https://prefix.dev/conda-forge/noarch/cached_property-2.0.1-pyhcf101f3_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/certifi-2026.10.23-pyhd8ed1ab_3.conda
       - conda: https://prefix.dev/conda-forge/noarch/colorama-0.4.6-pyhd8ed1ab_1.conda
-      - conda: https://prefix.dev/conda-forge/noarch/compiler-rt22_win-64-22.1.8-h49e36cd_2.conda
       - conda: https://prefix.dev/conda-forge/noarch/cpython-3.10.22-py310hd8ed1ab_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/distlib-0.4.3-pyhcf101f3_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/docutils-0.23-pyhcf101f3_0.conda
@@ -6395,10 +6394,9 @@ environments:
       - conda: https://prefix.dev/conda-forge/win-64/brotli-python-1.2.0-py310h967a849_3.conda
       - conda: https://prefix.dev/conda-forge/win-64/bzip2-1.0.8-h0ad9c76_10.conda
       - conda: https://prefix.dev/conda-forge/win-64/charset-normalizer-3.5.2-h308a848_0.conda
-      - conda: https://prefix.dev/conda-forge/win-64/clang-22-22.1.8-default_hac490eb_2.conda
-      - conda: https://prefix.dev/conda-forge/win-64/clang-22.1.8-default_nocfg_hbb9487a_2.conda
-      - conda: https://prefix.dev/conda-forge/win-64/clangxx-22.1.8-default_nocfg_hbb9487a_2.conda
-      - conda: https://prefix.dev/conda-forge/win-64/compiler-rt22-22.1.8-h49e36cd_2.conda
+      - conda: https://prefix.dev/conda-forge/win-64/clang-20-20.1.8-default_hfe1f49e_17.conda
+      - conda: https://prefix.dev/conda-forge/win-64/clang-20.1.8-default_nocfg_h6d43d86_17.conda
+      - conda: https://prefix.dev/conda-forge/win-64/clangxx-20.1.8-default_nocfg_h6d43d86_17.conda
       - conda: https://prefix.dev/conda-forge/win-64/comrak-0.59.0-h18a1a76_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/cython-3.0.10-py310h00ffb61_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/h5py-3.9.0-nompi_py310h727aef9_100.conda
@@ -6417,7 +6415,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/win-64/libiconv-1.18-hc1393d2_3.conda
       - conda: https://prefix.dev/conda-forge/win-64/libintl-0.22.5-h5728263_4.conda
       - conda: https://prefix.dev/conda-forge/win-64/liblapack-3.11.0-12_hf9ab0e9_mkl.conda
-      - conda: https://prefix.dev/conda-forge/win-64/libllvm22-22.1.8-h830ff33_3.conda
+      - conda: https://prefix.dev/conda-forge/win-64/libllvm20-20.1.8-h830ff33_1.conda
       - conda: https://prefix.dev/conda-forge/win-64/liblzma-5.8.3-hfd05255_1.conda
       - conda: https://prefix.dev/conda-forge/win-64/libpsl-0.23.1-h9b16d47_1.conda
       - conda: https://prefix.dev/conda-forge/win-64/libsqlite-3.54.1-hf5d6505_101.conda
@@ -6427,7 +6425,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/win-64/libxml2-2.15.4-he095d88_1.conda
       - conda: https://prefix.dev/conda-forge/win-64/libzlib-1.3.2-hfd05255_3.conda
       - conda: https://prefix.dev/conda-forge/win-64/llvm-openmp-23.1.5-h49e36cd_0.conda
-      - conda: https://prefix.dev/conda-forge/win-64/llvm-tools-22.1.8-he5be12e_3.conda
+      - conda: https://prefix.dev/conda-forge/win-64/llvm-tools-20.1.8-h752b59f_1.conda
       - conda: https://prefix.dev/conda-forge/win-64/mkl-2026.1.0-hac47afa_235.conda
       - conda: https://prefix.dev/conda-forge/win-64/nh3-0.3.7-py310ha413424_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/ninja-1.13.2-h477610d_1.conda
@@ -32121,6 +32119,37 @@ packages:
   run_exports: {}
   size: 174725
   timestamp: 1790766070886
+- conda: https://prefix.dev/conda-forge/win-64/clang-20-20.1.8-default_hfe1f49e_17.conda
+  sha256: 9f5f52b9ba62da310ce1701418f9a3788fa9b8106eb4d3499cc3af6579fb7612
+  md5: 830dfe12b92ea9f886efb4375f269fd5
+  depends:
+  - libzlib >=1.3.2,<2.0a0
+  - ucrt >=10.0.20348.0
+  - vc >=14.3,<15
+  - vc14_runtime >=14.44.35208
+  - zstd >=1.5.7,<1.6.0a0
+  license: Apache-2.0 WITH LLVM-exception
+  license_family: Apache
+  purls: []
+  run_exports: {}
+  size: 73471347
+  timestamp: 1788487291730
+- conda: https://prefix.dev/conda-forge/win-64/clang-20.1.8-default_nocfg_h6d43d86_17.conda
+  sha256: 26a301de429979d8e289271939f5802185f1baa21a53e3964f390068a9ccafa3
+  md5: b295c5312009ea6ff5e59fa3d6f72ffd
+  depends:
+  - clang-20 20.1.8 default_hfe1f49e_17
+  - libzlib >=1.3.2,<2.0a0
+  - ucrt >=10.0.20348.0
+  - vc >=14.3,<15
+  - vc14_runtime >=14.44.35208
+  - zstd >=1.5.7,<1.6.0a0
+  license: Apache-2.0 WITH LLVM-exception
+  license_family: Apache
+  purls: []
+  run_exports: {}
+  size: 109020275
+  timestamp: 1788487688898
 - conda: https://prefix.dev/conda-forge/win-64/clang-22-22.1.8-default_hac490eb_2.conda
   sha256: 92defdaa5eb6ccce723a7a714a8eee6b1ec72c3f7962d2df2fd0053d0511c461
   md5: a5f13b4d9572ac8eb20ac43b97184ef7
@@ -32154,6 +32183,22 @@ packages:
   run_exports: {}
   size: 114419551
   timestamp: 1781848773142
+- conda: https://prefix.dev/conda-forge/win-64/clangxx-20.1.8-default_nocfg_h6d43d86_17.conda
+  sha256: 5a8d5196a2ad77a878dff8b12a15e97afb286d947268fdc3129ec8176d0cd38c
+  md5: 805f114280ab7fb1bdedc79558b06333
+  depends:
+  - clang 20.1.8 default_nocfg_h6d43d86_17
+  - libzlib >=1.3.2,<2.0a0
+  - ucrt >=10.0.20348.0
+  - vc >=14.3,<15
+  - vc14_runtime >=14.44.35208
+  - zstd >=1.5.7,<1.6.0a0
+  license: Apache-2.0 WITH LLVM-exception
+  license_family: Apache
+  purls: []
+  run_exports: {}
+  size: 36390925
+  timestamp: 1788488712955
 - conda: https://prefix.dev/conda-forge/win-64/clangxx-22.1.8-default_nocfg_hbb9487a_2.conda
   sha256: 0dbc269f05ed7e0980ec310aea118a0af4d069d109b7b04fadaac69f0794d5be
   md5: bf0a33d41d6696c16a120f274fae0301
@@ -33320,6 +33365,21 @@ packages:
     - liblapack >=3.11.0,<3.12.0a0
   size: 79667
   timestamp: 1793822332011
+- conda: https://prefix.dev/conda-forge/win-64/libllvm20-20.1.8-h830ff33_1.conda
+  sha256: 33524b50fe91a996e428e4017ffe8e488c31faa0fcbe121aa20bb039060ba776
+  md5: 3ae8508f52fab5ce9b38af07282a4a02
+  depends:
+  - libzlib >=1.3.1,<2.0a0
+  - ucrt >=10.0.20348.0
+  - vc >=14.3,<15
+  - vc14_runtime >=14.44.35208
+  - zstd >=1.5.7,<1.6.0a0
+  license: Apache-2.0 WITH LLVM-exception
+  license_family: Apache
+  purls: []
+  run_exports: {}
+  size: 55313
+  timestamp: 1757354184572
 - conda: https://prefix.dev/conda-forge/win-64/libllvm22-22.1.8-h830ff33_3.conda
   sha256: 9f3d17c126cf7ea258e53c14b3e94e68c16adb3bed7a99d4fba74392de06026a
   md5: ec52d2dba8d1e08c4e43ed3a401f59ae
@@ -33656,6 +33716,29 @@ packages:
     - llvm-openmp >=23.1.5
   size: 344024
   timestamp: 1793827999834
+- conda: https://prefix.dev/conda-forge/win-64/llvm-tools-20.1.8-h752b59f_1.conda
+  sha256: d65478294ab51baf8876907fbbfafbfbef0243b0a9143d5c554e2157bb02baaf
+  md5: ca976adb4e89d1c993fa777f07b07c8c
+  depends:
+  - libllvm20 20.1.8 h830ff33_1
+  - libxml2
+  - libxml2-16 >=2.14.5
+  - libzlib >=1.3.1,<2.0a0
+  - ucrt >=10.0.20348.0
+  - vc >=14.3,<15
+  - vc14_runtime >=14.44.35208
+  - zstd >=1.5.7,<1.6.0a0
+  constrains:
+  - clang       20.1.8
+  - llvm        20.1.8
+  - clang-tools 20.1.8
+  - llvmdev     20.1.8
+  license: Apache-2.0 WITH LLVM-exception
+  license_family: Apache
+  purls: []
+  run_exports: {}
+  size: 425257536
+  timestamp: 1757354652746
 - conda: https://prefix.dev/conda-forge/win-64/llvm-tools-22.1.8-he5be12e_3.conda
   sha256: 28c41f4a7c78bc49362365f93f2e66d312160d4db4ada252d0897982dd0bc113
   md5: fe067f91b36c104f79f32836cd85b77e
