@@ -72,11 +72,7 @@ jobs:
 
       - name: Install libhdf5 (Linux)
         if: runner.os == 'Linux'
-        # Runner images can ship stale package indexes, with versions that have
-        # already been replaced in resolute-updates.
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libhdf5-dev pkg-config
+        run: sudo apt-get install -y --no-install-recommends libhdf5-dev pkg-config
 
       - name: Install libhdf5 (macOS)
         if: runner.os == 'macOS'
