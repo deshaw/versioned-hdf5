@@ -30,9 +30,11 @@ clangxx = "*"
 patchelf = "*"
 
 [feature.build.target.win.dependencies]
-clang = "*"
-clangxx = "*"
-llvm-tools = "*"
+# This is for compatibility with windows-latest.
+# It may break when the image is upgraded to ship a newer MSVC STL.
+clang = ">=22"
+clangxx = ">=22"
+llvm-tools = ">=22"
 pkg-config = "*" # Needed to find hdf5
 
 [feature.build.target.win.activation.env]
@@ -103,12 +105,11 @@ clang = "=14"
 # hdf5 1.12 shows double-linking issues at runtime
 hdf5 = "=1.14.0"
 h5py = "=3.9.0"
-# This is for compatibility with windows-latest (windows-2025 at the moment of writing).
-# It may break when windows-latest is upgraded in the future to ship with a newer
-# version of MSVC.
-clang = "=20"
-clangxx = "=20"
-llvm-tools = "=20"
+# This is for compatibility with windows-latest.
+# It may break when the image is upgraded to ship a newer MSVC STL.
+clang = "=22"
+clangxx = "=22"
+llvm-tools = "=22"
 
 [feature.hdf5-112]
 # hdf5 1.12.2 is the minimum version supported by h5py binaries in conda-forge.
