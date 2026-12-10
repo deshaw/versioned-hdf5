@@ -34,7 +34,7 @@ patchelf = "*"
 # It may break when the image is upgraded to ship a newer MSVC STL.
 clang = ">=22"
 clangxx = ">=22"
-llvm-tools = "*"
+llvm-tools = ">=22"
 pkg-config = "*" # Needed to find hdf5
 
 [feature.build.target.win.activation.env]
