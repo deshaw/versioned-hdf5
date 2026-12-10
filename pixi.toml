@@ -104,11 +104,11 @@ clang = "=14"
 hdf5 = "=1.14.0"
 h5py = "=3.9.0"
 # This is for compatibility with windows-latest (windows-2025 at the moment of writing).
-# It may break when windows-latest is upgraded in the future to ship with a newer
-# version of MSVC.
-clang = "=20"
-clangxx = "=20"
-llvm-tools = "=20"
+# The MSVC STL shipped with Visual Studio 18 requires Clang 22 or newer; it may
+# break again when windows-latest ships a newer MSVC.
+clang = "=22"
+clangxx = "=22"
+llvm-tools = "=22"
 
 [feature.hdf5-112]
 # hdf5 1.12.2 is the minimum version supported by h5py binaries in conda-forge.
