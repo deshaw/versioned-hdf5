@@ -103,9 +103,8 @@ clang = "=14"
 # hdf5 1.12 shows double-linking issues at runtime
 hdf5 = "=1.14.0"
 h5py = "=3.9.0"
-# This is for compatibility with windows-latest (windows-2025 at the moment of writing).
-# The MSVC STL shipped with Visual Studio 18 requires Clang 22 or newer; it may
-# break again when windows-latest ships a newer MSVC.
+# This is for compatibility with windows-latest.
+# It may break when the image is upgraded to ship a newer MSVC STL.
 clang = "=22"
 clangxx = "=22"
 llvm-tools = "=22"
