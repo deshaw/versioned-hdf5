@@ -1264,6 +1264,33 @@ def test_attrs(vfile):
     )
 
 
+@pytest.mark.parametrize("attr", ["raw_data", "chunks"])
+@pytest.mark.parametrize("action", ["delete", "overwrite"])
+def test_reserved_attrs_of_unmodified_dataset(vfile, attr, action):
+    """Deleting or overwriting a reserved attribute of a dataset that is
+    inherited unchanged into a new version must not break later versions.
+    """
+    with vfile.stage_version("version1") as group:
+        group.create_dataset("x", data=np.arange(8), chunks=(4,))
+    expect = vfile.f["_version_data/versions/version1/x"].attrs[attr]
+
+    with vfile.stage_version("version2") as group:
+        if action == "delete":
+            del group["x"].attrs[attr]
+        else:
+            group["x"].attrs[attr] = "garbage"
+        group["x"].attrs["units"] = "km"
+
+    attrs = vfile.f["_version_data/versions/version2/x"].attrs
+    np.testing.assert_equal(attrs[attr], expect)
+    assert attrs["units"] == "km"
+
+    with vfile.stage_version("version3") as group:
+        group["x"][0] = 100
+    np.testing.assert_equal(vfile["version3"]["x"][:3], [100, 1, 2])
+    np.testing.assert_equal(vfile["version2"]["x"][:3], [0, 1, 2])
+
+
 def test_auto_delete(vfile):
     try:
         with vfile.stage_version("version1") as group:

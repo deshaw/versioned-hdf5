@@ -142,8 +142,18 @@ def commit_version(
                 data_copy_name = posixpath.join(version_group.name, data_name)
                 version_group.copy(data, data_copy_name)
                 data_copy = f[data_copy_name]
+                # Like create_virtual_dataset(), let the reserved attributes
+                # win over user attributes: deleting or overwriting them
+                # would break every later version of this dataset.
+                reserved = {
+                    k: data_copy.attrs[k]
+                    for k in ("raw_data", "chunks")
+                    if k in data_copy.attrs
+                }
                 data_copy.attrs.clear()
                 for k, v in data.attrs.items():
+                    data_copy.attrs[k] = v
+                for k, v in reserved.items():
                     data_copy.attrs[k] = v
                 continue
             staged_changes = data.staged_changes
