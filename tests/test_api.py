@@ -17,7 +17,7 @@ from versioned_hdf5 import VersionedHDF5File
 from versioned_hdf5.backend import DATA_VERSION, DEFAULT_CHUNK_SIZE
 from versioned_hdf5.h5py_compat import H5PY_VERSION
 from versioned_hdf5.replay import delete_versions, modify_metadata
-from versioned_hdf5.versions import TIMESTAMP_FMT, all_versions
+from versioned_hdf5.versions import TIMESTAMP_FMT, TimestampIndex, all_versions
 from versioned_hdf5.wrappers import (
     AxisError,
     DatasetWrapper,
@@ -1085,6 +1085,67 @@ def test_timestamp_datetime64_units(vfile, unit):
     between = ts1 + np.timedelta64(1, "h")
     np.testing.assert_equal(vfile[between]["x"][:], [0, 1, 2])
     np.testing.assert_equal(vfile[ts2 + np.timedelta64(1, "ns")]["x"][:], [10, 1, 2])
+
+
+def _linear_timestamp_lookup(f, ts, exact):
+    """The linear scan that TimestampIndex replaces, as a reference."""
+    versions = f["_version_data/versions"]
+    best_match = best_ts = None
+    for version in versions:
+        if version == "__first_version__":
+            continue
+        version_ts = versions[version].attrs["timestamp"]
+        if version_ts == ts:
+            return version
+        if not exact and version_ts < ts and (best_ts is None or best_ts < version_ts):
+            best_match, best_ts = version, version_ts
+    if best_match is None:
+        raise KeyError(ts)
+    return best_match
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_timestamp_index_matches_linear_scan(vfile, seed):
+    rng = np.random.default_rng(seed)
+    t0 = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+    # Out of order and with duplicates
+    minutes = rng.integers(0, 30, size=40)
+    for i, m in enumerate(minutes):
+        ts = t0 + datetime.timedelta(minutes=int(m))
+        with vfile.stage_version(f"v{i}", timestamp=ts) as group:
+            group["x"] = np.arange(3) + i
+
+    index = TimestampIndex(vfile.f)
+    for m in np.arange(-1, 32, 0.5):
+        query = t0 + datetime.timedelta(minutes=float(m))
+        ts = query.strftime(TIMESTAMP_FMT)
+        for exact in (False, True):
+            try:
+                expect = _linear_timestamp_lookup(vfile.f, ts, exact)
+            except KeyError:
+                with pytest.raises(KeyError):
+                    index.lookup(query, exact=exact)
+            else:
+                assert index.lookup(query, exact=exact) == expect
+
+
+def test_timestamp_index_invalidated(vfile):
+    t0 = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+    hour = datetime.timedelta(hours=1)
+    with vfile.stage_version("v1", timestamp=t0) as group:
+        group["x"] = np.arange(3)
+    with vfile.stage_version("v3", timestamp=t0 + 3 * hour) as group:
+        group["x"][0] = 3
+    assert vfile[t0 + 2 * hour] == vfile["v1"]
+
+    # A version committed later with an earlier timestamp
+    with vfile.stage_version("v2", prev_version="v1", timestamp=t0 + hour) as group:
+        group["x"][0] = 2
+    assert vfile[t0 + 2 * hour] == vfile["v2"]
+
+    delete_versions(vfile, ["v2"])
+    assert vfile[t0 + 2 * hour] == vfile["v1"]
+    assert vfile[t0 + 4 * hour] == vfile["v3"]
 
 
 def test_timestamp_datetime64_nat(vfile):

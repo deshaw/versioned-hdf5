@@ -21,12 +21,12 @@ from versioned_hdf5.backend import CORRUPT_DATA_VERSIONS, DATA_VERSION, initiali
 from versioned_hdf5.hashtable import Hashtable
 from versioned_hdf5.slicetools import spaceid_to_slice
 from versioned_hdf5.versions import (
+    TimestampIndex,
     all_versions,
     commit_version,
     create_version_group,
     delete_version,
     get_nth_previous_version,
-    get_version_by_timestamp,
     set_current_version,
 )
 from versioned_hdf5.wrappers import (
@@ -37,6 +37,10 @@ from versioned_hdf5.wrappers import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+# Key of the TimestampIndex in VersionedHDF5File._version_cache
+_TIMESTAMP_INDEX = object()
 
 
 class VersionedHDF5File:
@@ -229,7 +233,12 @@ class VersionedHDF5File:
         return self._committed_version_group(version)
 
     def get_version_by_timestamp(self, timestamp, exact=False):
-        version = get_version_by_timestamp(self.f, timestamp, exact=exact)
+        # Kept in _version_cache so that it is invalidated together with it,
+        # whenever versions are committed, deleted or moved around.
+        index = self._version_cache.get(_TIMESTAMP_INDEX)
+        if index is None:
+            index = self._version_cache[_TIMESTAMP_INDEX] = TimestampIndex(self.f)
+        version = index.lookup(timestamp, exact=exact)
         return self._committed_version_group(version)
 
     def __getitem__(self, item):
