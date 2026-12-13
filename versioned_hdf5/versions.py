@@ -217,9 +217,7 @@ def commit_version(
         if timestamp.utcoffset() != datetime.timedelta(0):
             raise ValueError("timestamp must be in UTC")
     elif isinstance(timestamp, np.datetime64):
-        timestamp = timestamp.astype(datetime.datetime).replace(
-            tzinfo=datetime.timezone.utc
-        )
+        timestamp = _datetime64_to_utc(timestamp)
     else:
         raise TypeError(
             "timestamp must be either a datetime.datetime or numpy.datetime64 object"
@@ -260,14 +258,28 @@ def get_nth_previous_version(f, version_name, n):
     return version
 
 
+def _datetime64_to_utc(timestamp: np.datetime64) -> datetime.datetime:
+    """Convert a numpy datetime64 of any unit, assumed to be UTC, to a UTC datetime.
+
+    ``datetime64.astype(datetime.datetime)`` returns an int for units finer than
+    microseconds, such as the nanoseconds used by pandas, and a ``datetime.date``
+    for units of a day or coarser. Convert to microseconds first, which is also
+    the resolution of TIMESTAMP_FMT. Finer units are truncated, so a lookup still
+    finds the latest version at or before the given time.
+    """
+    if np.isnat(timestamp):
+        raise ValueError("timestamp must not be NaT")
+    return (
+        timestamp.astype("datetime64[us]")
+        .astype(datetime.datetime)
+        .replace(tzinfo=datetime.timezone.utc)
+    )
+
+
 def get_version_by_timestamp(f, timestamp, exact=False):
     versions = f["_version_data/versions"]
     if isinstance(timestamp, np.datetime64):
-        ts = (
-            timestamp.astype(datetime.datetime)
-            .replace(tzinfo=datetime.timezone.utc)
-            .strftime(TIMESTAMP_FMT)
-        )
+        ts = _datetime64_to_utc(timestamp).strftime(TIMESTAMP_FMT)
     elif isinstance(timestamp, datetime.datetime):
         if timestamp.utcoffset() != datetime.timedelta(0):
             raise ValueError("timestamp must be in UTC")
