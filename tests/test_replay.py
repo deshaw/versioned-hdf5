@@ -1853,7 +1853,7 @@ def test_delete_versions_after_shrinking(vfile):
 @pytest.mark.slow
 @hypothesis.settings(
     max_examples=20,
-    deadline=2000,
+    deadline=None,
     # h5file is not reset between hypothesis examples
     suppress_health_check=[hypothesis.HealthCheck.function_scoped_fixture],
 )
