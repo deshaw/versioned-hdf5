@@ -163,11 +163,13 @@ class Hashtable(MutableMapping):
 
     @property
     def largest_index(self):
-        return self._largest_index
+        with self._lock:
+            return self._largest_index
 
     @largest_index.setter
     def largest_index(self, value):
-        self._largest_index = value
+        with self._lock:
+            self._largest_index = value
 
     @with_phil
     def write(self):
@@ -289,7 +291,12 @@ class Hashtable(MutableMapping):
         raise NotImplementedError
 
     def __iter__(self):
-        return iter(self._indices)
+        # Return an iterator over a snapshot: a live dict iterator would raise
+        # RuntimeError if another thread inserts a chunk meanwhile.
+        with self._lock:
+            keys = list(self._indices)
+        return iter(keys)
 
     def __len__(self):
-        return len(self._indices)
+        with self._lock:
+            return len(self._indices)

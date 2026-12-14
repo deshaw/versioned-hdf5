@@ -45,6 +45,18 @@ def test_from_raw_data(setup_vfile):
         np.testing.assert_equal(h_dataset[:], h2_dataset[:])
 
 
+def test_hashtable_iter_is_snapshot(h5file):
+    create_base_dataset(h5file, "test_data", data=np.empty((0,)))
+    h = Hashtable(h5file, "test_data")
+    key0 = b"\x01" * 32
+    key1 = b"\x02" * 32
+    h[key0] = slice(0, 1)
+    it = iter(h)
+    h[key1] = slice(1, 2)
+    assert list(it) == [key0]
+    assert len(h) == h.largest_index == 2
+
+
 def test_hashtable_multidimension(h5file):
     # Ensure that the same data with different shape hashes differently
     create_base_dataset(h5file, "test_data", data=np.empty((0,)))
