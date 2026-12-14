@@ -45,10 +45,12 @@ This is also why the wrappers cannot use per-object locks. ``InMemoryGroup`` and
 the ``InMemoryDataset`` family read HDF5 in the middle of updating their own state
 (lazy wrapper creation, ``StagedChangesArray`` loading chunks from ``raw_data``),
 and ``commit_version`` walks them while holding ``phil``; a per-object lock would
-be taken both before and after ``phil``. The wrapper cache
-``InMemoryGroup._caches`` hashes ``GroupID`` keys, which calls into h5py, and is
-pruned from weakref callbacks that can fire at any time, so it needs a reentrant
-lock that is ordered with ``phil`` - that is, ``phil`` itself.
+be taken both before and after ``phil``. The per-handle wrapper maps inside
+``_GroupCache`` are keyed by ``GroupID``, whose hashing and comparison calls into
+h5py, so they are guarded by ``phil``. The outer ``InMemoryGroup._caches`` dict is
+keyed by ``id(handle)`` and is pruned from weakref callbacks that can fire in any
+thread, including one holding a leaf lock; it therefore has its own leaf lock
+(``wrappers._CACHES_LOCK``) instead of ``phil``.
 
 Pure computation that is already ``nogil`` in the Cython modules is left alone; it
 runs under ``phil`` too, but only for the duration of the logical operation that

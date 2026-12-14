@@ -11,6 +11,7 @@ import abc
 import math
 import posixpath
 import textwrap
+import threading
 import warnings
 from collections import defaultdict
 from collections.abc import Callable, Iterable
@@ -46,6 +47,12 @@ except ModuleNotFoundError:
 
 T = TypeVar("T")
 
+# Leaf lock protecting the ``InMemoryGroup._caches`` mapping. It is acquired from the
+# weakref callback ``_GroupCache._discard``, which can run in any thread (including
+# one holding a Hashtable leaf lock), so it must never acquire phil. GroupID-keyed
+# maps inside ``_GroupCache`` do call into h5py through hashing and stay under phil.
+_CACHES_LOCK = threading.Lock()
+
 
 class _GroupCache:
     """The InMemoryGroup wrappers belonging to one Python file handle.
@@ -71,11 +78,11 @@ class _GroupCache:
         self.handle = ref(handle, self._discard)
         self.groups = WeakValueDictionary()
 
-    @with_phil
     def _discard(self, _ref: ReferenceType[Group]) -> None:
         """Drop the cache of a handle that is being garbage collected."""
-        if InMemoryGroup._caches.get(self.key) is self:
-            del InMemoryGroup._caches[self.key]
+        with _CACHES_LOCK:
+            if InMemoryGroup._caches.get(self.key) is self:
+                del InMemoryGroup._caches[self.key]
 
     @with_phil
     def invalidate(self) -> None:
@@ -169,9 +176,10 @@ class InMemoryGroup(Group):
         A cached entry is only reused if it still belongs to this very handle.
         """
         key = id(handle)
-        cache = cls._caches.get(key)
-        if cache is None or cache.handle() is not handle:
-            cache = cls._caches[key] = _GroupCache(handle)
+        with _CACHES_LOCK:
+            cache = cls._caches.get(key)
+            if cache is None or cache.handle() is not handle:
+                cache = cls._caches[key] = _GroupCache(handle)
         return cache
 
     @classmethod
@@ -184,7 +192,9 @@ class InMemoryGroup(Group):
         moves the chunks of ``raw_data`` around and recreates all virtual datasets
         pointing to them.
         """
-        for cache in list(cls._caches.values()):
+        with _CACHES_LOCK:
+            caches = list(cls._caches.values())
+        for cache in caches:
             cache.invalidate()
 
     @classmethod
@@ -210,10 +220,12 @@ class InMemoryGroup(Group):
                 return h5i.get_file_id(hid)
             return None
 
+        with _CACHES_LOCK:
+            all_caches = list(cls._caches.values())
         if handles:
             file_ids = [fid for fid in (file_id(h) for h in handles) if fid is not None]
             caches = []
-            for cache in list(cls._caches.values()):
+            for cache in all_caches:
                 cached_handle = cache.handle()
                 if cached_handle is None:
                     continue
@@ -223,7 +235,7 @@ class InMemoryGroup(Group):
                 ):
                     caches.append(cache)
         else:
-            caches = list(cls._caches.values())
+            caches = all_caches
         for cache in caches:
             for bind in [
                 bind

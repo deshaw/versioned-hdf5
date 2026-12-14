@@ -92,11 +92,13 @@ hold `phil` across user-controlled code: setup and commit are separate locked
 critical sections, and staged mutations are individually locked. Direct h5py I/O in
 another thread therefore cannot deadlock behind a versioned-hdf5 context.
 
-The only other lock is the instance-local one that guards the in-memory table of a
-`Hashtable`. It is a leaf lock: no h5py call, and nothing else that can acquire
-`phil`, runs while it is held, so there is no lock-order inversion against `phil`.
-Any new lock must follow the same rule; see the `versioned_hdf5._lock` docstring for
-why the wrappers cannot use per-object locks. Pure `nogil`
+Besides `phil` there are two leaf locks: the instance-local one that guards the
+in-memory table of a `Hashtable`, and one that guards the `InMemoryGroup` handle
+cache map (pruned from weakref callbacks, which cannot acquire `phil`). They are
+leaf locks: no h5py call, and nothing else that can acquire `phil`, runs while one
+is held, so there is no lock-order inversion against `phil`. Any new lock must
+follow the same rule; see the `versioned_hdf5._lock` docstring for why the wrappers
+cannot use per-object locks. Pure `nogil`
 computation in the Cython modules is unchanged. HDF5 work still stays serialized even
 with the GIL off; free-threading allows non-HDF5 work to run concurrently.
 

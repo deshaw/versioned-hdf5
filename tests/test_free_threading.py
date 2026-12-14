@@ -287,6 +287,40 @@ def test_hashtable_concurrent_inserts(tmp_path, make_name):
             assert reloaded[key] == slice(0, 1)
 
 
+@pytest.mark.thread_unsafe(
+    reason="holds phil while a weakref callback runs in another thread"
+)
+def test_group_cache_discard_does_not_take_phil():
+    """_GroupCache._discard runs from a weakref callback and must not acquire phil.
+
+    GC can invoke it in a thread that holds Hashtable._lock while another thread holds
+    phil and waits for that lock, which would deadlock.
+    """
+
+    class Dummy:
+        pass
+
+    dummy = Dummy()
+    cache = wrappers._GroupCache(dummy)
+    errors = []
+    done = threading.Event()
+
+    def probe():
+        try:
+            cache._discard(None)
+        except BaseException as e:  # pragma: no cover - reported by the main thread
+            errors.append(e)
+        done.set()
+
+    with phil:
+        t = threading.Thread(target=probe)
+        t.start()
+        finished = done.wait(timeout=10)
+    t.join(timeout=10)
+    assert finished, "_GroupCache._discard blocked on phil"
+    assert not errors, errors
+
+
 def test_no_with_phil_decorated_generators():
     """h5py's with_phil releases the lock as soon as a generator object is returned."""
 
