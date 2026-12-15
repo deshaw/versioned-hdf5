@@ -1066,6 +1066,40 @@ def test_timestamp_manual_datetime64(vfile):
     assert vfile.get_version_by_timestamp(ts, exact=True) == v1
 
 
+@pytest.mark.parametrize("unit", ["D", "h", "m", "s", "ms", "us", "ns"])
+def test_timestamp_datetime64_units(vfile, unit):
+    """numpy datetime64 timestamps of any unit are accepted, e.g. the nanosecond
+    timestamps produced by pandas. Units finer than microseconds are truncated.
+    """
+    ts1 = np.datetime64("2026-12-01T09:30:00.123456789", "ns").astype(
+        f"datetime64[{unit}]"
+    )
+    ts2 = ts1 + np.timedelta64(1, "D")
+    with vfile.stage_version("version1", timestamp=ts1) as group:
+        group["x"] = np.arange(3)
+    with vfile.stage_version("version2", timestamp=ts2) as group:
+        group["x"][0] = 10
+
+    assert vfile.get_version_by_timestamp(ts1, exact=True) == vfile["version1"]
+    assert vfile.get_version_by_timestamp(ts2, exact=True) == vfile["version2"]
+    between = ts1 + np.timedelta64(1, "h")
+    np.testing.assert_equal(vfile[between]["x"][:], [0, 1, 2])
+    np.testing.assert_equal(vfile[ts2 + np.timedelta64(1, "ns")]["x"][:], [10, 1, 2])
+
+
+def test_timestamp_datetime64_nat(vfile):
+    nat = np.datetime64("NaT", "ns")
+    with (
+        pytest.raises(ValueError, match="NaT"),
+        vfile.stage_version("version1", timestamp=nat) as group,
+    ):
+        group["x"] = np.arange(3)
+    with vfile.stage_version("version1") as group:
+        group["x"] = np.arange(3)
+    with pytest.raises(ValueError, match="NaT"):
+        vfile[nat]
+
+
 def test_getitem_by_timestamp(vfile):
     data = np.arange(2 * DEFAULT_CHUNK_SIZE)
 
