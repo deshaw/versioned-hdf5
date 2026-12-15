@@ -14,7 +14,6 @@ class TimeDatetimeAccess(Benchmark):
         for i in range(1, 100):
             with self.vfile.stage_version(str(i)) as sv:
                 sv["data"][:] = self.rng.random(10)
-        ts = self.vfile[str(50)].attrs["timestamp"]
         # Suppress numpy timezone warning when converting to datetime64
         with warnings.catch_warnings():
             warnings.filterwarnings(
@@ -22,10 +21,18 @@ class TimeDatetimeAccess(Benchmark):
                 category=UserWarning,
                 message="no explicit representation of timezones.*",
             )
-            self.dt = np.datetime64(ts)
+            self.dts = [
+                np.datetime64(self.vfile[str(i)].attrs["timestamp"]) for i in range(100)
+            ]
+        self.dt = self.dts[50]
         self.reopen()
 
     def time_version_by_datetime(self):
         # Based on https://github.com/deshaw/versioned-hdf5/issues/170
         for _ in range(100):
             _ = self.vfile[self.dt]["data"][:]
+
+    def time_version_by_distinct_datetimes(self):
+        # As-of reads at many different times, e.g. in a backtest
+        for dt in self.dts:
+            _ = self.vfile[dt]["data"][:]
