@@ -1,7 +1,7 @@
 name: Benchmarks
 on:
   push:
-    branches: [master]
+    branches: [main]
   pull_request:
     branches: ["*"]
   workflow_dispatch: # allows you to trigger manually
@@ -43,7 +43,7 @@ jobs:
       - name: Setup asv
         run: |
           # Work around https://github.com/airspeed-velocity/asv/issues/1508
-          sed -i "s/master/$(git rev-parse --abbrev-ref HEAD)/" asv.conf.json
+          sed -i "s/main/$(git rev-parse --abbrev-ref HEAD)/" asv.conf.json
           pixi r -e ${{ matrix.env }} asv-machine
 
       - name: Run Benchmarks
