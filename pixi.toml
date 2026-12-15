@@ -224,7 +224,7 @@ sphinx-multiversion = "*"
 docs = { cmd = "sphinx-build -M html . _build -W", cwd = "docs", depends-on = [{ task = "editable-install", environment = "docs" }] }
 docs-multiversion-build = { cmd = "sphinx-multiversion . _build-multiversion/html", cwd = "docs", depends-on = [{ task = "editable-install", environment = "docs" }] }
 # sphinx-multiversion only builds docs for every tag; this redirects users who visit
-# ./index.html -> ./master/index.html, which is the development branch docs.
+# ./index.html -> ./main/index.html, which is the development branch docs.
 docs-multiversion-redirect = "cp docs/multiversion-index.html docs/_build-multiversion/html/index.html"
 docs-multiversion = { depends-on = ["docs-multiversion-build", "docs-multiversion-redirect"] }
 

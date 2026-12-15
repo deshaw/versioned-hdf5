@@ -35,7 +35,7 @@ extensions = [
 
 # sphinx-multiversion configuration
 smv_tag_whitelist = r"^v?[0-9].[0-9].*$"
-smv_branch_whitelist = "master"
+smv_branch_whitelist = "main"
 smv_remote_whitelist = None
 smv_released_pattern = r"^tags/.*$"
 smv_outputdir_format = "{ref.name}"

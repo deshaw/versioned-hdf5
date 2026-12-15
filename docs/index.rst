@@ -29,4 +29,4 @@ Source
 
 The source code is on `GitHub <https://github.com/Quansight/versioned-hdf5>`_.
 The code is licensed under the `BSD License
-<https://github.com/Quansight/versioned-hdf5/blob/master/LICENSE>`_.
+<https://github.com/deshaw/versioned-hdf5/blob/main/LICENSE>`_.
