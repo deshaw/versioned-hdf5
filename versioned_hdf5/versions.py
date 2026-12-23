@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import bisect
 import datetime
 import posixpath
 from collections import defaultdict
 from collections.abc import Mapping
+from typing import ClassVar
 from uuid import uuid4
+from weakref import WeakSet
 
 import numpy as np
 from h5py import Dataset, Group
@@ -61,6 +64,7 @@ def create_version_group(f, version_name, prev_version=None):
     # get_version_by_timestamp before the version is committed.
     ts = datetime.datetime.now(datetime.timezone.utc)
     group.attrs["timestamp"] = ts.strftime(TIMESTAMP_FMT)
+    TimestampIndex.invalidate(versions)
 
     # Copy everything over from the previous version
     prev_group = versions[prev_version]
@@ -217,14 +221,13 @@ def commit_version(
         if timestamp.utcoffset() != datetime.timedelta(0):
             raise ValueError("timestamp must be in UTC")
     elif isinstance(timestamp, np.datetime64):
-        timestamp = timestamp.astype(datetime.datetime).replace(
-            tzinfo=datetime.timezone.utc
-        )
+        timestamp = _datetime64_to_utc(timestamp)
     else:
         raise TypeError(
             "timestamp must be either a datetime.datetime or numpy.datetime64 object"
         )
     version_group.attrs["timestamp"] = timestamp.strftime(TIMESTAMP_FMT)
+    TimestampIndex.invalidate(versions)
 
 
 def delete_version(f, version_name, new_current=None):
@@ -242,6 +245,7 @@ def delete_version(f, version_name, new_current=None):
 
     del versions[version_name]
     versions.attrs["current_version"] = new_current
+    TimestampIndex.invalidate(versions)
 
 
 def get_nth_previous_version(f, version_name, n):
@@ -260,45 +264,106 @@ def get_nth_previous_version(f, version_name, n):
     return version
 
 
-def get_version_by_timestamp(f, timestamp, exact=False):
-    versions = f["_version_data/versions"]
+def _datetime64_to_utc(timestamp: np.datetime64) -> datetime.datetime:
+    """Convert a numpy datetime64 of any unit, assumed to be UTC, to a UTC datetime.
+
+    ``datetime64.astype(datetime.datetime)`` returns an int for units finer than
+    microseconds, such as the nanoseconds used by pandas, and a ``datetime.date``
+    for units of a day or coarser. Convert to microseconds first, which is also
+    the resolution of TIMESTAMP_FMT. Finer units are truncated, so a lookup still
+    finds the latest version at or before the given time.
+    """
+    if np.isnat(timestamp):
+        raise ValueError("timestamp must not be NaT")
+    return (
+        timestamp.astype("datetime64[us]")
+        .astype(datetime.datetime)
+        .replace(tzinfo=datetime.timezone.utc)
+    )
+
+
+def _timestamp_to_str(timestamp: datetime.datetime | np.datetime64) -> str:
     if isinstance(timestamp, np.datetime64):
-        ts = (
-            timestamp.astype(datetime.datetime)
-            .replace(tzinfo=datetime.timezone.utc)
-            .strftime(TIMESTAMP_FMT)
-        )
-    elif isinstance(timestamp, datetime.datetime):
+        return _datetime64_to_utc(timestamp).strftime(TIMESTAMP_FMT)
+    if isinstance(timestamp, datetime.datetime):
         if timestamp.utcoffset() != datetime.timedelta(0):
             raise ValueError("timestamp must be in UTC")
-        ts = timestamp.strftime(TIMESTAMP_FMT)
-    else:
-        raise TypeError(
-            "timestamp must be either a datetime.datetime or numpy.datetime64 object"
+        return timestamp.strftime(TIMESTAMP_FMT)
+    raise TypeError(
+        "timestamp must be either a datetime.datetime or numpy.datetime64 object"
+    )
+
+
+class TimestampIndex:
+    """The version timestamps of a file, sorted for binary search.
+
+    Building the index reads the timestamp of every version once; each lookup
+    then takes O(log n) time instead of reading all n timestamps again.
+
+    The index is a snapshot of the versions group. Creating, committing or deleting
+    a version marks every index of that file as :attr:`stale`, whichever wrapper or
+    file handle it was built through; a stale index must be rebuilt before it is
+    used again.
+    """
+
+    #: The indexes in use, for :meth:`invalidate` to find them
+    _live: ClassVar[WeakSet[TimestampIndex]] = WeakSet()
+
+    #: True if a version was created, committed or deleted after the index was built
+    stale: bool
+
+    def __init__(self, f):
+        versions = f["_version_data/versions"]
+        # Note: Due to low time resolution on Windows + Python 3.10/3.11, it is
+        # possible that all non-first versions have the same timestamp of
+        # __first_version__. Do not accidentally discard them.
+        # In case of multiple "best match" versions with identical timestamps,
+        # return the first one yielded by iterating the versions group (iteration
+        # order is not guaranteed by HDF5/h5py).
+        entries = sorted(
+            (versions[version].attrs["timestamp"], i, version)
+            for i, version in enumerate(versions)
+            if version != "__first_version__"
         )
-    best_match = None
-    best_ts = None
-    # Note: Due to low time resolution on Windows + Python 3.10/3.11, it is
-    # possible that all non-first versions have the same timestamp of
-    # __first_version__. Do not accidentally discard them.
-    # In case of multiple "best match" versions with identical timestamps,
-    # return the first one yielded by iterating the versions group (iteration
-    # order is not guaranteed by HDF5/h5py).
-    for version in versions:
-        if version == "__first_version__":
-            continue
-        version_ts = versions[version].attrs["timestamp"]
-        if version_ts == ts:
-            return version
-        # Find the version whose timestamp is closest to ts and before it.
-        if not exact and version_ts < ts and (best_ts is None or best_ts < version_ts):
-            best_match = version
-            best_ts = version_ts
-    if best_match is None:
+        self._timestamps = [ts for ts, _, _ in entries]
+        self._versions = [version for _, _, version in entries]
+        self._group_hash = hash(versions.id)
+        self.stale = False
+        TimestampIndex._live.add(self)
+
+    @classmethod
+    def invalidate(cls, versions: Group) -> None:
+        """Mark all the indexes of the given versions group as stale.
+
+        h5py hashes HDF5 objects by file number and object number, which all the
+        handles to a file share. So this reaches the indexes built through any
+        VersionedHDF5File wrapper and any h5py.File handle of the same file.
+        """
+        group_hash = hash(versions.id)
+        for index in list(cls._live):
+            if index._group_hash == group_hash:
+                index.stale = True
+
+    def lookup(self, timestamp, exact=False):
+        """Return the name of the version with the given timestamp or, unless
+        exact=True, of the latest version before it.
+        """
+        ts = _timestamp_to_str(timestamp)
+        # Timestamps are compared as strings, as they are stored.
+        i = bisect.bisect_left(self._timestamps, ts)
+        if i < len(self._timestamps) and self._timestamps[i] == ts:
+            return self._versions[i]
         if exact:
             raise KeyError(f"Version with timestamp {timestamp} not found")
-        raise KeyError(f"Version with timestamp before {timestamp} not found")
-    return best_match
+        if i == 0:
+            raise KeyError(f"Version with timestamp before {timestamp} not found")
+        # The first of the versions sharing the latest timestamp before ts
+        latest = self._timestamps[i - 1]
+        return self._versions[bisect.bisect_left(self._timestamps, latest)]
+
+
+def get_version_by_timestamp(f, timestamp, exact=False):
+    return TimestampIndex(f).lookup(timestamp, exact=exact)
 
 
 def set_current_version(f, version_name):

@@ -5,7 +5,7 @@ import logging
 import os
 import pathlib
 import shutil
-from contextlib import closing
+from contextlib import closing, nullcontext
 
 import h5py
 import numpy as np
@@ -17,7 +17,7 @@ from versioned_hdf5 import VersionedHDF5File
 from versioned_hdf5.backend import DATA_VERSION, DEFAULT_CHUNK_SIZE
 from versioned_hdf5.h5py_compat import H5PY_VERSION
 from versioned_hdf5.replay import delete_versions, modify_metadata
-from versioned_hdf5.versions import TIMESTAMP_FMT, all_versions
+from versioned_hdf5.versions import TIMESTAMP_FMT, TimestampIndex, all_versions
 from versioned_hdf5.wrappers import (
     AxisError,
     DatasetWrapper,
@@ -1064,6 +1064,160 @@ def test_timestamp_manual_datetime64(vfile):
     assert vfile[ts] == v1
     assert vfile.get_version_by_timestamp(npts, exact=True) == v1
     assert vfile.get_version_by_timestamp(ts, exact=True) == v1
+
+
+@pytest.mark.parametrize("unit", ["D", "h", "m", "s", "ms", "us", "ns"])
+def test_timestamp_datetime64_units(vfile, unit):
+    """numpy datetime64 timestamps of any unit are accepted, e.g. the nanosecond
+    timestamps produced by pandas. Units finer than microseconds are truncated.
+    """
+    ts1 = np.datetime64("2026-12-01T09:30:00.123456789", "ns").astype(
+        f"datetime64[{unit}]"
+    )
+    ts2 = ts1 + np.timedelta64(1, "D")
+    with vfile.stage_version("version1", timestamp=ts1) as group:
+        group["x"] = np.arange(3)
+    with vfile.stage_version("version2", timestamp=ts2) as group:
+        group["x"][0] = 10
+
+    assert vfile.get_version_by_timestamp(ts1, exact=True) == vfile["version1"]
+    assert vfile.get_version_by_timestamp(ts2, exact=True) == vfile["version2"]
+    between = ts1 + np.timedelta64(1, "h")
+    np.testing.assert_equal(vfile[between]["x"][:], [0, 1, 2])
+    np.testing.assert_equal(vfile[ts2 + np.timedelta64(1, "ns")]["x"][:], [10, 1, 2])
+
+
+def _linear_timestamp_lookup(f, ts, exact):
+    """The linear scan that TimestampIndex replaces, as a reference."""
+    versions = f["_version_data/versions"]
+    best_match = best_ts = None
+    for version in versions:
+        if version == "__first_version__":
+            continue
+        version_ts = versions[version].attrs["timestamp"]
+        if version_ts == ts:
+            return version
+        if not exact and version_ts < ts and (best_ts is None or best_ts < version_ts):
+            best_match, best_ts = version, version_ts
+    if best_match is None:
+        raise KeyError(ts)
+    return best_match
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_timestamp_index_matches_linear_scan(vfile, seed):
+    rng = np.random.default_rng(seed)
+    t0 = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+    # Out of order and with duplicates
+    minutes = rng.integers(0, 30, size=40)
+    for i, m in enumerate(minutes):
+        ts = t0 + datetime.timedelta(minutes=int(m))
+        with vfile.stage_version(f"v{i}", timestamp=ts) as group:
+            group["x"] = np.arange(3) + i
+
+    index = TimestampIndex(vfile.f)
+    for m in np.arange(-1, 32, 0.5):
+        query = t0 + datetime.timedelta(minutes=float(m))
+        ts = query.strftime(TIMESTAMP_FMT)
+        for exact in (False, True):
+            try:
+                expect = _linear_timestamp_lookup(vfile.f, ts, exact)
+            except KeyError:
+                with pytest.raises(KeyError):
+                    index.lookup(query, exact=exact)
+            else:
+                assert index.lookup(query, exact=exact) == expect
+
+
+def test_timestamp_index_invalidated(vfile):
+    t0 = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+    hour = datetime.timedelta(hours=1)
+    with vfile.stage_version("v1", timestamp=t0) as group:
+        group["x"] = np.arange(3)
+    with vfile.stage_version("v3", timestamp=t0 + 3 * hour) as group:
+        group["x"][0] = 3
+    assert vfile[t0 + 2 * hour] == vfile["v1"]
+
+    # A version committed later with an earlier timestamp
+    with vfile.stage_version("v2", prev_version="v1", timestamp=t0 + hour) as group:
+        group["x"][0] = 2
+    assert vfile[t0 + 2 * hour] == vfile["v2"]
+
+    delete_versions(vfile, ["v2"])
+    assert vfile[t0 + 2 * hour] == vfile["v1"]
+    assert vfile[t0 + 4 * hour] == vfile["v3"]
+
+
+@pytest.mark.parametrize("own_handle", [False, True])
+def test_timestamp_index_invalidated_by_other_wrapper(vfile, own_handle):
+    """Versions committed or deleted through another wrapper of the same file, with or
+    without a file handle of its own, must be seen by an index built before them.
+    """
+    t0 = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+    hour = datetime.timedelta(hours=1)
+    with vfile.stage_version("v1", timestamp=t0) as group:
+        group["x"] = np.arange(3)
+    with vfile.stage_version("v3", timestamp=t0 + 3 * hour) as group:
+        group["x"][0] = 3
+    assert vfile[t0 + 2 * hour] == vfile["v1"]  # Build the index
+
+    with h5py.File(vfile.f.filename, "r+") if own_handle else nullcontext(vfile.f) as f:
+        other = VersionedHDF5File(f)
+        with other.stage_version("v2", prev_version="v1", timestamp=t0 + hour) as group:
+            group["x"][0] = 2
+        # Not t0 + 2 * hour: the result of that lookup is cached, as before
+        assert vfile[t0 + 1.5 * hour] == vfile["v2"]
+
+        del other["v2"]
+        assert vfile[t0 + 1.75 * hour] == vfile["v1"]
+
+
+def test_timestamp_index_staged_version(vfile):
+    """A version that is being staged must be seen by an index built before it, and
+    no longer when it is rolled back or committed with another timestamp.
+    """
+    other = VersionedHDF5File(vfile.f)
+    t0 = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+    day = datetime.timedelta(days=1)
+    with vfile.stage_version("v1", timestamp=t0) as group:
+        group["x"] = np.arange(3)
+    # Build both indexes
+    assert vfile[t0 + day] == vfile["v1"]
+    assert other[t0 + day] == other["v1"]
+
+    # Until it is committed, a version has the time of its creation as its timestamp
+    later = datetime.datetime.now(datetime.timezone.utc) + day
+    try:
+        with vfile.stage_version("v2"):
+            for vf in (vfile, other):
+                with pytest.raises(ValueError, match="before they are committed"):
+                    vf[later]
+            raise RuntimeError
+    except RuntimeError:
+        pass
+    # v2 was rolled back
+    assert vfile[later + day] == vfile["v1"]
+    assert other[later + day] == other["v1"]
+
+    with vfile.stage_version("v0", prev_version="", timestamp=t0 - day) as group:
+        with pytest.raises(ValueError, match="before they are committed"):
+            other[later + 2 * day]
+        group["x"] = np.arange(3)
+    assert other[later + 3 * day] == other["v1"]
+    assert other[t0 - day] == other["v0"]
+
+
+def test_timestamp_datetime64_nat(vfile):
+    nat = np.datetime64("NaT", "ns")
+    with (
+        pytest.raises(ValueError, match="NaT"),
+        vfile.stage_version("version1", timestamp=nat) as group,
+    ):
+        group["x"] = np.arange(3)
+    with vfile.stage_version("version1") as group:
+        group["x"] = np.arange(3)
+    with pytest.raises(ValueError, match="NaT"):
+        vfile[nat]
 
 
 def test_getitem_by_timestamp(vfile):

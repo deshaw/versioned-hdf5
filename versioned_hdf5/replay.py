@@ -30,7 +30,7 @@ from versioned_hdf5.slicetools import create_virtual_dataset, spaceid_to_slice
 from versioned_hdf5.staged_changes import StagedChangesArray
 from versioned_hdf5.tools import vds_fillvalue
 from versioned_hdf5.typing_ import DEFAULT, Default
-from versioned_hdf5.versions import all_versions
+from versioned_hdf5.versions import TimestampIndex, all_versions
 from versioned_hdf5.wrappers import (
     DatasetWrapper,
     InMemoryArrayDataset,
@@ -617,6 +617,7 @@ def delete_versions(
         del versions[version_name]
 
     versions.attrs["current_version"] = current_version
+    TimestampIndex.invalidate(versions)
 
     # Invalidate the caches of all live wrappers of this file, as they point to the
     # chunks of raw_data that we just moved around. Note that this indiscriminately hits

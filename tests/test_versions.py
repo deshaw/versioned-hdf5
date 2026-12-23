@@ -1,9 +1,12 @@
+import h5py
 import numpy as np
 import pytest
 from numpy.testing import assert_equal
 
-from versioned_hdf5.backend import DEFAULT_CHUNK_SIZE, Filters
+from versioned_hdf5.backend import DEFAULT_CHUNK_SIZE, Filters, initialize
+from versioned_hdf5.replay import delete_versions
 from versioned_hdf5.versions import (
+    TimestampIndex,
     all_versions,
     commit_version,
     create_version_group,
@@ -317,3 +320,32 @@ def test_forbidden_dataset_name(h5file, name):
 
     with pytest.raises(ValueError, match="forbidden dataset or group name"):
         commit_version(v1, {name: dataset})
+
+
+def test_timestamp_index_stale(h5file, tmp_path):
+    """Creating, committing or deleting a version marks the indexes of that file, and
+    only of that file, as stale.
+    """
+    with h5py.File(tmp_path / "other.h5", "w") as other_file:
+        initialize(other_file)
+        other_index = TimestampIndex(other_file)
+
+        index = TimestampIndex(h5file)
+        group = create_version_group(h5file, "v1")
+        assert index.stale
+
+        index = TimestampIndex(h5file)
+        assert not index.stale
+        commit_version(group, {})
+        assert index.stale
+
+        index = TimestampIndex(h5file)
+        delete_version(h5file, "v1")
+        assert index.stale
+
+        commit_version(create_version_group(h5file, "v2"), {})
+        index = TimestampIndex(h5file)
+        delete_versions(h5file, ["v2"])
+        assert index.stale
+
+        assert not other_index.stale
