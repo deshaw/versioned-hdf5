@@ -222,6 +222,17 @@ jobs:
       - name: Run smoke tests
         run: pytest -m 'api and not slow'
 
+      - name: Exercise native string hashing with NumPy 2
+        if: inputs.python-version == '3.12'
+        run: python -m pytest tests/test_hash.py tests/test_hash_legacy_compat.py
+
+      # Python 3.12 is the last Python supported by NumPy 1.26.
+      - name: Test the same wheel with NumPy 1.x
+        if: inputs.python-version == '3.12'
+        run: |
+          python -m pip install "numpy==1.26.4"
+          python -m pytest tests/test_hash.py tests/test_hash_legacy_compat.py
+
       - name: pip uninstall
         run: pip uninstall -y versioned-hdf5
 

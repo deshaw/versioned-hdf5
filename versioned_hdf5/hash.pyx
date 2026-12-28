@@ -31,24 +31,10 @@ from versioned_hdf5.cytools cimport hsize_t
 cdef extern from "Python.h":
     bint PyUnicode_IS_ASCII(object o)
 
-cdef extern from *:
-    # libc defines htole64, but it is not available in MacOS. Let's implement our own.
-    """
-    #ifndef htole64
-    #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-    static inline uint64_t htole64(uint64_t x) {return __builtin_bswap64(x);}
-    #else
-    static inline uint64_t htole64(uint64_t x) {return x;}
-    #endif
-    #endif
-    """
-    uint64_t htole64(uint64_t x)
-
 cdef enum:
     # Strided blocks of at least this many bytes are passed to hashlib one by one;
     # smaller ones cost less to copy to a contiguous buffer than a Python call each.
-    # This also controls the minimum size of a single point of a variable-width string
-    # that will be serialized without a copy to the scratch buffer.
+    # Also used for individual strings in object arrays.
     DIRECT_MINSIZE = 1024
     # hashlib releases the GIL for an update() of this many bytes or more, and from then
     # on locks a mutex and releases the GIL for every update() of the same object.
@@ -69,16 +55,6 @@ cdef class _Hasher:
     The instance also owns a scratch buffer, where the chunks that are too fragmented
     in memory are assembled before they are hashed.
     """
-    cdef object h  # the hashlib object of the current chunk
-    cdef const void* ptr
-    cdef Py_ssize_t size
-    cdef unsigned char* scratch
-    cdef Py_ssize_t capacity
-    # str(shape) of the last chunk hashed; most chunks of a slab share it.
-    cdef hsize_t[NPY_MAXDIMS] shape
-    cdef int ndim
-    cdef char[NPY_MAXDIMS * 22 + 2] shape_str  # ", " + 20 digits for each axis
-    cdef int shape_len
 
     def __cinit__(self):
         self.h = _sha256_init.copy()
@@ -111,15 +87,18 @@ cdef class _Hasher:
         """Ensure that the scratch buffer holds at least size bytes, preserving its
         contents.
         """
-        cdef void* scratch
         if size > self.capacity:
-            size = max(size, 2 * self.capacity)
-            scratch = realloc(self.scratch, size)
-            if scratch == NULL:
+            if not self._resize(max(size, 2 * self.capacity)):
                 raise MemoryError()
-            self.scratch = <unsigned char*>scratch
-            self.capacity = size
         return 0
+
+    cdef bint _resize(self, Py_ssize_t size) noexcept nogil:
+        cdef void* scratch = realloc(self.scratch, size)
+        if scratch == NULL:
+            return False
+        self.scratch = <unsigned char*>scratch
+        self.capacity = size
+        return True
 
     cdef int update(self, const void* ptr, Py_ssize_t size) except -1:
         """Hash size bytes at ptr, without copying them.
@@ -242,6 +221,7 @@ cpdef void hash_slab(
     cdef Py_ssize_t stride0, block, nblocks
     cdef const unsigned char* data
     cdef _Hasher hasher = _Hasher()
+    cdef np.ndarray chunk
 
     assert src.ndim == ndim
     assert hash_table.shape[1] == 4
@@ -251,12 +231,21 @@ cpdef void hash_slab(
     assert len(chunk_size) == ndim
 
     if src.dtype.kind in ("O", "T"):
-        # Object/StringDType -> Python object iteration
+        # Preserve object conversion semantics for custom missing values.
+        native = src.dtype.kind == "T" and not hasattr(src.dtype, "na_object")
+        if native:
+            # The extension targets the NumPy 2 C API. Never import it on NumPy 1.
+            from versioned_hdf5._npystrings import update_strings
         for i in range(nchunks):
             idx = [slice(src_start[i], src_start[i] + count[i, 0])]
             for j in range(1, ndim):
                 idx.append(slice(count[i, j]))
-            _hash_object_chunk(hasher, src[tuple(idx)], &hash_table[hash_rows[i], 0])
+            chunk = src[tuple(idx)]
+            if native:
+                update_strings(hasher, chunk)
+                hasher.digest(<hsize_t*>chunk.shape, ndim, &hash_table[hash_rows[i], 0])
+            else:
+                _hash_object_chunk(hasher, chunk, &hash_table[hash_rows[i], 0])
         return
 
     if src.size > 0 and not any((<object>src).strides):
@@ -367,7 +356,6 @@ cdef int _hash_object_chunk(_Hasher hasher, np.ndarray data, uint64_t* out) exce
     cdef uint64_t nbytes_le
 
     # Ensure StringDType and object strings produce the same hash
-    # TODO speed this up with native C NumPy APIs
     if data.dtype.kind == "T":
         data = data.astype(object)
 

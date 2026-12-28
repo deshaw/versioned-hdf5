@@ -184,6 +184,8 @@ class TimeHashSlabStrings:
             self.chunk_size,
         )
 
+    track_peakmem_hash_slab = peak_memory(time_hash_slab)
+
     def time_hash_slab_naive(self, dtype, max_nchars, chunk_size):
         """Naive Python hashlib reimplementation of hash_slab for strings."""
         for hash_row, src_start, count in zip(
