@@ -241,6 +241,45 @@ def test_npystrings_slab():
     assert digests[1] == reference(slab[2:4])
 
 
+@pytest.mark.skipif(not HAS_NPYSTRINGS, reason="StringDType requires NumPy >=2.0")
+def test_npystrings_views():
+    # Include inline and arena strings, embedded NULs, and multiple buffer flushes.
+    values = np.array(["", "a\0b", "é", "🐍" * 20000, "end"], dtype="T")
+    slab = np.broadcast_to(values[::-1], (4, 5))
+    hash_chunk(slab, 1, (2, 4))
+    hash_chunk(slab.T)
+    hash_chunk(values[:0])
+
+
+@pytest.mark.skipif(not HAS_NPYSTRINGS, reason="StringDType requires NumPy >=2.0")
+@pytest.mark.parametrize("remaining", [0, 1, 7, 8, 9, 10])
+def test_npystrings_buffer_boundaries(remaining):
+    # Leave this many bytes before the next length prefix and split a multibyte
+    # character across batches. hash_chunk checks against the Python reference.
+    first = "x" * (64 * 1024 - 8 - remaining)
+    hash_chunk([first, "界" * 50000, "", "tail"], dtype="T")
+
+
+@pytest.mark.skipif(not HAS_NPYSTRINGS, reason="StringDType requires NumPy >=2.0")
+def test_npystrings_missing_value():
+    dtype = np.dtypes.StringDType(na_object="missing")
+    hash_chunk(np.array(["abc", "missing", ""], dtype=dtype))
+
+
+@pytest.mark.skipif(not HAS_NPYSTRINGS, reason="StringDType requires NumPy >=2.0")
+def test_npystrings_allocator_released_on_error():
+    from versioned_hdf5._npystrings import update_strings
+    from versioned_hdf5.hash import _Hasher
+
+    # Bypass the usual object fallback to exercise a native load failure.
+    slab = np.array([None], dtype=np.dtypes.StringDType(na_object=None))
+    with pytest.raises(ValueError, match="Failed to load StringDType"):
+        update_strings(_Hasher(), slab)
+    # Both writing and hashing again need the same allocator lock.
+    slab[0] = "ok"
+    update_strings(_Hasher(), slab)
+
+
 def test_identical_chunks_same_hash():
     slab = np.array([1, 2, 1, 2], dtype="i8")  # chunk 0 == chunk 1
     ht = np.zeros((2, 4), dtype=np.uint64)

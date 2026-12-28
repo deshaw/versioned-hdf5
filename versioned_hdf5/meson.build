@@ -109,3 +109,21 @@ py.extension_module(
     cython_args: cython_args,
     include_directories: [npy_include_path],
 )
+
+# Only this extension targets NumPy 2. A wheel built with NumPy 2 can still
+# import the rest of the package on NumPy 1, which has no StringDType.
+numpy_version = run_command(
+    py, '-c', 'import numpy; print(numpy.__version__)', check: true
+).stdout().strip()
+if numpy_version.version_compare('>=2.0')
+    py.extension_module(
+        '_npystrings',
+        '_npystrings.pyx',
+        install: true,
+        subdir: 'versioned_hdf5',
+        dependencies: compiled_deps,
+        cython_args: cython_args,
+        c_args: ['-DNPY_TARGET_VERSION=NPY_2_0_API_VERSION'],
+        include_directories: [npy_include_path],
+    )
+endif
