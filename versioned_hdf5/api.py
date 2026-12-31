@@ -268,13 +268,10 @@ class VersionedHDF5File:
             raise NotImplementedError("del is only supported for string keys")
         if item not in self._versions:
             raise KeyError(item)
-        new_current = (
-            self.current_version
-            if item != self.current_version
-            else self[item].attrs["prev_version"]
-        )
-        delete_version(self.f, item, new_current)
-        self._version_cache.clear()
+        # Imported here because replay imports this module
+        from versioned_hdf5.replay import delete_versions
+
+        delete_versions(self, item)
 
     def __iter__(self):
         return all_versions(self.f, include_first=False)

@@ -1305,6 +1305,23 @@ def test_delitem(vfile):
     assert vfile.current_version == "__first_version__"
 
 
+def test_delitem_middle_version(vfile):
+    for i, name in enumerate(["version1", "version2", "version3"]):
+        with vfile.stage_version(name) as group:
+            data = np.full(4, i + 1)
+            if "test_data" in group:
+                group["test_data"][:] = data
+            else:
+                group.create_dataset("test_data", data=data, chunks=(4,))
+
+    del vfile["version2"]
+
+    assert vfile["version3"].attrs["prev_version"] == "version1"
+    assert_equal(vfile[-1]["test_data"][:], 1)
+    # The data which only the deleted version used is gone from the file
+    assert_equal(vfile.f["_version_data/test_data/raw_data"][:], [1] * 4 + [3] * 4)
+
+
 def test_groups(vfile):
     data = np.ones(2 * DEFAULT_CHUNK_SIZE)
 
