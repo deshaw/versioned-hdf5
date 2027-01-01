@@ -26,7 +26,7 @@ def test_InMemoryArrayDataset(h5file):
     parent = InMemoryGroup(group.id, h5file)
     a = np.arange(100).reshape((50, 2))
     dataset = InMemoryArrayDataset("data", a, parent=parent)
-    assert dataset.name == "data"
+    assert dataset.name == "/group/data"
     assert_equal(dataset._buffer, a)
     assert dataset.attrs == {}
     assert dataset.shape == a.shape
@@ -128,7 +128,7 @@ def test_InMemorySparseDataset(h5file):
     )
     assert d.shape == (1000,)
     assert d.chunks == (500,)
-    assert d.name == "data"
+    assert d.name == "/group/data"
     assert d.dtype == np.float64
     assert d.fillvalue == np.float64(1.0)
 
@@ -147,6 +147,45 @@ def test_InMemorySparseDataset_getitem(h5file):
     assert_equal(d[0], 1.0)
     assert_equal(d[:], np.ones((1000,)))
     assert_equal(d[10:20], np.ones((10,)))
+
+
+def test_inmemory_dataset_name_full_path(vfile):
+    """InMemoryArrayDataset and InMemorySparseDataset.name is the full path.
+
+    h5py.Dataset.name is the absolute path. Newly created in-memory datasets
+    must use the same convention, including after commit.
+    """
+    with vfile.stage_version("r0") as sv:
+        nested = sv.create_group("nested")
+        array_ds = nested.create_dataset("array", data=[1, 2, 3])
+        sparse_ds = nested.create_dataset(
+            "sparse", shape=(3,), chunks=(3,), dtype=np.int64
+        )
+        nested["assigned"] = np.array([4, 5, 6])
+        path_ds = sv.create_dataset("nested/from_path", data=[7, 8, 9])
+
+        staged = {
+            "array": array_ds,
+            "sparse": sparse_ds,
+            "assigned": nested["assigned"],
+            "from_path": path_ds,
+        }
+        staged_names = {}
+        for key, ds in staged.items():
+            assert ds.name == f"{nested.name}/{key}"
+            staged_names[key] = ds.name
+
+        root_ds = sv.create_dataset("root", data=[1, 2])
+        assert root_ds.name == f"{sv.name}/root"
+        staged_names["root"] = root_ds.name
+
+    committed_root = vfile["r0"]
+    committed = committed_root["nested"]
+    for key, name in staged_names.items():
+        ds = committed_root[key] if key == "root" else committed[key]
+        parent_name = committed_root.name if key == "root" else committed.name
+        assert ds.name == name
+        assert ds.name == f"{parent_name}/{key}"
 
 
 @pytest.mark.parametrize(
