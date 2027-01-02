@@ -94,6 +94,18 @@ def _is_under(name: bytes | None, prefix: bytes | None) -> bool:
     return name == prefix or name.startswith(prefix.rstrip(b"/") + b"/")
 
 
+def _dataset_full_name(parent: InMemoryGroup, name: str) -> str:
+    """Return the absolute HDF5 path of ``name`` in ``parent``.
+
+    ``h5py.Dataset.name`` is the full path. Callers may pass a basename, a
+    relative path, or an already-absolute path.
+    """
+    basename = posixpath.basename(name)
+    if parent.name:
+        return posixpath.join(parent.name, basename)
+    return basename
+
+
 class InMemoryGroup(Group):
     #: Wrapper cache of every live file handle, keyed by ``id(handle)``.
     _caches: ClassVar[dict[int, _GroupCache]] = {}
@@ -1146,12 +1158,12 @@ class InMemoryArrayDataset(BufferMixin, FiltersMixin, DatasetLike):
         attrs: dict[str, Any] | None = None,
     ):
         self.dtype = np.dtype(dtype) if dtype else array.dtype
-        self.name = name
+        self.name = _dataset_full_name(parent, name)
         self.attrs = attrs or {}
         self.parent = parent
         self._fillvalue = fillvalue
         if chunks is None:
-            chunks = parent._chunks[name]
+            chunks = parent._chunks[posixpath.basename(name)]
         self.chunks = chunks
 
         # If dtype was explicitly provided and has the string metadata
@@ -1211,7 +1223,7 @@ class InMemorySparseDataset(BufferMixin, FiltersMixin, DatasetLike):
         fillvalue: Any | None = None,
         attrs: dict[str, Any] | None = None,
     ):
-        self.name = name
+        self.name = _dataset_full_name(parent, name)
         self.attrs = attrs or {}
         assert isinstance(chunks, tuple)
         self.parent = parent
